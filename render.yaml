@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: docguardian
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/session
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ISSUER_SECRET
+        generateValue: true
+      - key: HARDHAT_DISABLE_TELEMETRY_PROMPT
+        value: "true"
