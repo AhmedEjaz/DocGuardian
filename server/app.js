@@ -38,11 +38,9 @@ const requireUser = (req, res, next) => {
   next();
 };
 
-const requireUniversity = (req, res, next) => {
-  if (req.workspace.user.role !== "university") {
-    return res
-      .status(403)
-      .json({ error: "Only the university can issue documents." });
+const requireRole = (...roles) => (req, res, next) => {
+  if (!roles.includes(req.workspace.user.role)) {
+    return res.status(403).json({ error: "This account can't do that." });
   }
   next();
 };
@@ -63,7 +61,7 @@ api.get("/session", (req, res) => {
 
 api.post("/session", (req, res) => {
   const { role } = req.body;
-  if (role !== "university" && role !== "student") {
+  if (!Object.hasOwn(workspaces.users, role)) {
     return res.status(400).json({ error: "Unknown demo account." });
   }
 
@@ -89,11 +87,13 @@ api.delete("/session", (req, res) => {
 
 // Documents
 
-api.get("/documents", requireUser, (req, res) => {
+const documentReaders = [requireUser, requireRole("university", "student")];
+
+api.get("/documents", documentReaders, (req, res) => {
   res.json(workspaces.documentsFor(req.workspace).map(toJson));
 });
 
-api.get("/documents/:id/file", requireUser, (req, res) => {
+api.get("/documents/:id/file", documentReaders, (req, res) => {
   const document = workspaces
     .documentsFor(req.workspace)
     .find((d) => d.id === req.params.id);
@@ -107,7 +107,7 @@ api.get("/documents/:id/file", requireUser, (req, res) => {
 api.post(
   "/documents",
   requireUser,
-  requireUniversity,
+  requireRole("university"),
   rateLimit({ windowMs: 10 * 60_000, limit: 20 }),
   express.raw({ type: "application/pdf", limit: "2mb" }),
   async (req, res, next) => {
@@ -145,6 +145,44 @@ api.post(
   }
 );
 
+// Deleting an upload also withdraws its record, so the degree stops verifying.
+api.delete(
+  "/documents/:id",
+  requireUser,
+  requireRole("university"),
+  async (req, res, next) => {
+    try {
+      const document = workspaces.removeUpload(req.workspace, req.params.id);
+      if (!document) {
+        return res.status(404).json({ error: "Document not found." });
+      }
+      await chain.withdraw(document.hash, () =>
+        workspaces.isHashInUse(document.hash)
+      );
+      res.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// Verifiers
+
+api.get("/verifiers", requireUser, requireRole("university"), (req, res) => {
+  res.json(workspaces.verifiersFor(req.workspace));
+});
+
+api.get("/checks", requireUser, requireRole("verifier"), (req, res) => {
+  const { documentsVerified, checks } = req.workspace;
+  res.json({ documentsVerified, checks });
+});
+
+const describe = (signatureValid, record) => {
+  if (signatureValid === false) return "Signature not valid";
+  if (!record) return "No record found";
+  return record.withdrawnAt ? "Withdrawn" : "Verified";
+};
+
 // Verification is public: an employer needs no account to check a degree.
 // The browser sends only the hash, so the document itself is never uploaded.
 
@@ -158,11 +196,17 @@ api.post("/verify", async (req, res, next) => {
       return res.status(400).json({ error: "This isn't a DocGuardian code." });
     }
 
-    res.json({
-      signatureValid:
-        signature === undefined ? null : chain.signedByIssuer(hash, signature),
-      record: await chain.findRecord(hash),
-    });
+    const signatureValid =
+      signature === undefined ? null : chain.signedByIssuer(hash, signature);
+    const record = await chain.findRecord(hash);
+
+    if (req.workspace?.user?.role === "verifier") {
+      workspaces.addCheck(req.workspace, {
+        type: signature === undefined ? "PDF" : "QR code",
+        result: describe(signatureValid, record),
+      });
+    }
+    res.json({ signatureValid, record });
   } catch (error) {
     next(error);
   }

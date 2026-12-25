@@ -26,8 +26,12 @@ const start = async () => {
 };
 
 const findRecord = async (hash) => {
-  const registeredAt = Number(await registry.registeredAt(hash));
-  return registeredAt === 0 ? null : { registeredAt };
+  const { registeredAt, withdrawnAt } = await registry.records(hash);
+  if (registeredAt === 0n) return null;
+  return {
+    registeredAt: Number(registeredAt),
+    withdrawnAt: withdrawnAt === 0n ? null : Number(withdrawnAt),
+  };
 };
 
 // Transactions from one account must be sent in order, so they run one by one.
@@ -38,15 +42,25 @@ const inOrder = (task) => {
 };
 
 // Signs the hash and records it on the chain. Issuing the same file twice
-// returns the first record.
+// returns the first record, unless it was withdrawn.
 const issue = (hash) =>
   inOrder(async () => {
     const signature = await issuer.signMessage(hash);
-    if (!(await findRecord(hash))) {
+    if (!(await registry.isValid(hash))) {
       const transaction = await registry.register(hash);
       await transaction.wait();
     }
-    return { signature, ...(await findRecord(hash)) };
+    const { registeredAt } = await findRecord(hash);
+    return { signature, registeredAt };
+  });
+
+// Visitors share one chain and may have issued the same sample file, so a
+// record is withdrawn only when nobody else is still using it.
+const withdraw = (hash, isStillUsed) =>
+  inOrder(async () => {
+    if (isStillUsed() || !(await registry.isValid(hash))) return;
+    const transaction = await registry.withdraw(hash);
+    await transaction.wait();
   });
 
 const signedByIssuer = (hash, signature) => {
@@ -57,4 +71,4 @@ const signedByIssuer = (hash, signature) => {
   }
 };
 
-module.exports = { start, issue, findRecord, signedByIssuer };
+module.exports = { start, issue, withdraw, findRecord, signedByIssuer };

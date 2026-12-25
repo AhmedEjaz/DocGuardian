@@ -36,5 +36,11 @@ export const issueDocument = (studentId, file) => {
   });
 };
 
+export const deleteDocument = (id) =>
+  request(`/documents/${id}`, { method: "DELETE" });
+
+export const getVerifiers = () => request("/verifiers");
+export const getChecks = () => request("/checks");
+
 export const verify = (hash, signature) =>
   postJson("/verify", { hash, signature });

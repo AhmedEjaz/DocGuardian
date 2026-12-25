@@ -5,6 +5,7 @@ import { useSession } from "../session";
 
 const accounts = [
   ["university", "Example University", "Upload a degree and issue its QR code"],
+  ["verifier", "Bright Hiring, employer", "Check degrees and see your recent checks"],
   ["student", "Amina Rahman, student", "See your degrees and QR codes"],
 ];
 

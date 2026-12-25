@@ -3,11 +3,20 @@ import { useSearchParams } from "react-router-dom";
 import { verify } from "../api";
 import { hashFile, readQrImage } from "../codes";
 import { DashboardLayout } from "../components/Layout";
+import { formatDate } from "../dates";
 
 const samples = [
   ["Genuine degree", "daniel-costa-degree.pdf"],
   ["Same degree with a changed grade", "daniel-costa-degree-altered.pdf"],
 ];
+
+const withdrawn = (hash, record) => ({
+  ok: false,
+  title: "Degree withdrawn",
+  text: "The university issued this degree but later withdrew it.",
+  hash,
+  record,
+});
 
 const checkCode = async ({ hash, signature }) => {
   const { signatureValid, record } = await verify(hash, signature);
@@ -17,6 +26,7 @@ const checkCode = async ({ hash, signature }) => {
   if (!record) {
     return { ok: false, title: "No record found", text: "The signature is valid, but the contract has no record of this degree. Demo records are cleared when the site restarts.", hash };
   }
+  if (record.withdrawnAt) return withdrawn(hash, record);
   return { ok: true, title: "Signature verified", text: "The university signed this code and its record is on the blockchain. To make sure the document itself wasn't changed, check the PDF too.", hash, record };
 };
 
@@ -26,6 +36,7 @@ const checkDocument = async (file, codeHash) => {
   if (!record) {
     return { ok: false, title: "Not verified", text: "The university has no record of this exact file. It may have been changed, or never issued.", hash };
   }
+  if (record.withdrawnAt) return withdrawn(hash, record);
   if (codeHash && codeHash !== hash) {
     return { ok: false, title: "Documents don't match", text: "This degree is genuine, but the QR code you checked belongs to a different one.", hash };
   }
@@ -118,7 +129,13 @@ export default function Verify() {
                 {result?.record && (
                   <>
                     <dt>Recorded on the blockchain</dt>
-                    <dd>{new Date(result.record.registeredAt * 1000).toLocaleString()}</dd>
+                    <dd>{formatDate(result.record.registeredAt)}</dd>
+                  </>
+                )}
+                {result?.record?.withdrawnAt && (
+                  <>
+                    <dt>Withdrawn</dt>
+                    <dd>{formatDate(result.record.withdrawnAt)}</dd>
                   </>
                 )}
               </dl>

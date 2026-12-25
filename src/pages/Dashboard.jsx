@@ -1,11 +1,18 @@
 import { Link } from "react-router-dom";
-import { documentUrl } from "../api";
+import { documentUrl, getChecks, getDocuments } from "../api";
 import { DashboardLayout } from "../components/Layout";
 import QrCode from "../components/QrCode";
-import useDocuments from "../components/useDocuments";
+import useLoad from "../components/useLoad";
+import { formatDate } from "../dates";
 import { useSession } from "../session";
 
-function UniversityPanel({ documents }) {
+const Failed = ({ message }) => <p className="error" role="alert">{message}</p>;
+
+function UniversityPanel() {
+  const { data: documents, error } = useLoad(getDocuments);
+  if (error) return <Failed message={error} />;
+  if (!documents) return null;
+
   return (
     <section className="card">
       <h2>Issued Documents</h2>
@@ -18,7 +25,50 @@ function UniversityPanel({ documents }) {
   );
 }
 
-function StudentPanel({ documents }) {
+function VerifierPanel() {
+  const { data, error } = useLoad(getChecks);
+  if (error) return <Failed message={error} />;
+  if (!data) return null;
+
+  return (
+    <>
+      <section className="card">
+        <h2>Documents Verified</h2>
+        <p className="figure">{data.documentsVerified}</p>
+        <div className="actions">
+          <Link className="button" to="/verify">Verify a Degree</Link>
+        </div>
+      </section>
+      {data.checks.length > 0 && (
+        <section className="card">
+          <h2>Recent Checks</h2>
+          <div className="table-scroll">
+            <table className="narrow">
+              <thead>
+                <tr><th>Checked</th><th>Type</th><th>Result</th></tr>
+              </thead>
+              <tbody>
+                {data.checks.map((check) => (
+                  <tr key={check.id}>
+                    <td>{formatDate(check.checkedAt / 1000)}</td>
+                    <td>{check.type}</td>
+                    <td>{check.result}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+function StudentPanel() {
+  const { data: documents, error } = useLoad(getDocuments);
+  if (error) return <Failed message={error} />;
+  if (!documents) return null;
+
   return (
     <section className="card">
       <h2>Your Documents</h2>
@@ -41,20 +91,24 @@ function StudentPanel({ documents }) {
   );
 }
 
+const roles = {
+  university: ["University", UniversityPanel],
+  verifier: ["Verifier", VerifierPanel],
+  student: ["Student", StudentPanel],
+};
+
 export default function Dashboard() {
   const { user } = useSession();
-  const { documents, error, loading } = useDocuments();
-  const Panel = user.role === "university" ? UniversityPanel : StudentPanel;
+  const [roleName, Panel] = roles[user.role];
 
   return (
     <DashboardLayout title="Dashboard">
       <section className="card welcome">
         <p>Welcome back,</p>
         <h1>{user.name}</h1>
-        <p>Role: {user.role === "university" ? "University" : "Student"}</p>
+        <p>Role: {roleName}</p>
       </section>
-      {error && <p className="error" role="alert">{error}</p>}
-      {!loading && !error && <Panel documents={documents} />}
+      <Panel />
     </DashboardLayout>
   );
 }

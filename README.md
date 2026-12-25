@@ -25,14 +25,17 @@ The server and smart contract in this repository were written for the rebuild. T
 | **Blockchain** | Sepolia test network | Hardhat's test network, running inside the server |
 | **Files** | IPFS | Server memory, private to each visitor |
 | **Verifying** | QR code | QR code, and the PDF itself |
+| **Accounts** | Sign-up for each role | Ready-made demo accounts |
 | **Payments and chatbot** | Yes | Left out |
 
 ## How it works
 
 1. **Hash.** The server makes a SHA-256 fingerprint of the PDF.
 2. **Sign.** The university's private key signs the fingerprint.
-3. **Record.** The [`DocumentRegistry`](contracts/DocumentRegistry.sol) contract stores the fingerprint and the time. Only the university's address can add records.
+3. **Record.** The [`DocumentRegistry`](contracts/DocumentRegistry.sol) contract stores the fingerprint and the time. Only the university's address can add or withdraw records.
 4. **Verify.** The QR code is a link with the fingerprint and signature. The server checks who signed it and looks for the record.
+
+If the university deletes a degree, the contract marks it as withdrawn and it no longer verifies.
 
 The document and the student's name are never put on the blockchain. When someone checks a PDF, the browser calculates the fingerprint, so the file isn't uploaded.
 
@@ -43,6 +46,8 @@ The document and the student's name are never put on the blockchain. When someon
 1. Sign in as **Example University**, open **Upload** and use the sample degree.
 2. Download the QR code, then check it on the **Verify** page.
 3. On the same page, check the sample with a changed grade. It fails.
+4. Open **Tables**, delete the degree you issued and check its QR code again. It now shows as withdrawn.
+5. Sign in as **Bright Hiring** or **Amina Rahman** to see the verifier and student dashboards.
 
 All students and degrees are made up.
 
@@ -69,4 +74,4 @@ The app opens at `http://localhost:4000`. While changing the front end, keep `np
 - The blockchain runs inside the app and resets when the server restarts. It shows how the contract works, but it isn't a public, independent record.
 - The server holds the signing key. A real university would keep it in a key vault or hardware device.
 - Demo accounts have no passwords. Each visitor gets a private workspace that is removed after an hour without use.
-- There is no way to withdraw a degree yet.
+- Visitors share one blockchain. If someone else has issued the same file, your copy still verifies after you delete it, until they delete theirs or their workspace is removed.
