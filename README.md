@@ -2,6 +2,8 @@
 
 A university issues a degree as a PDF and gets a signed QR code for it. Anyone can then check the QR code or the PDF, and a changed document fails the check.
 
+**[Try the live demo](https://docguardian.onrender.com)**. The first visit can take about a minute while the free server wakes up.
+
 ![DocGuardian upload page showing a newly issued degree with its QR code, fingerprint and signature](docs/upload.png)
 
 ## About this version
