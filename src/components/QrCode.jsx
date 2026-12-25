@@ -1,23 +1,21 @@
 import { useEffect, useState } from "react";
-import QRCode from "qrcode";
-import { qrLink } from "../codes";
+import { downloadQrCode, qrImage } from "../codes";
 
-export default function QrCode({ document }) {
+export default function QrCode({ document, studentName }) {
   const [image, setImage] = useState(null);
-  const { hash, signature, student } = document;
 
   useEffect(() => {
-    QRCode.toDataURL(qrLink({ hash, signature }), { width: 480, margin: 3 }).then(setImage);
-  }, [hash, signature]);
+    qrImage(document).then(setImage);
+  }, [document]);
 
   if (!image) return null;
 
   return (
     <div className="qr-code">
-      <img src={image} alt={`QR code for ${student.name}'s degree`} />
-      <a className="button" href={image} download={`${student.id}-qr-code.png`}>
+      <img src={image} alt={`QR code for ${studentName}'s degree`} />
+      <button className="button" onClick={() => downloadQrCode(document, studentName)}>
         Download QR Code
-      </a>
+      </button>
     </div>
   );
 }

@@ -3,11 +3,11 @@ const {
   Contract,
   ContractFactory,
   Wallet,
-  getAddress,
   verifyMessage,
 } = require("ethers");
 const { network } = require("hardhat");
 const issuerKey = require("./issuerKey");
+const { cidFromHash } = require("../shared/cid.mjs");
 const { abi, bytecode } = require("../build-contract/DocumentRegistry.json");
 
 const provider = new BrowserProvider(network.provider, undefined, {
@@ -34,6 +34,14 @@ const findRecord = async (hash) => {
   };
 };
 
+// The transaction that last registered this document.
+const findTransaction = async (hash) => {
+  const events = await registry.queryFilter(
+    registry.filters.DocumentRegistered(hash)
+  );
+  return events.at(-1).transactionHash;
+};
+
 // Transactions from one account must be sent in order, so they run one by one.
 const inOrder = (task) => {
   const result = queue.then(task);
@@ -41,17 +49,18 @@ const inOrder = (task) => {
   return result;
 };
 
-// Signs the hash and records it on the chain. Issuing the same file twice
-// returns the first record, unless it was withdrawn.
+// Signs the document's IPFS address and records its hash on the chain. Issuing
+// the same file twice returns the first record, unless it was withdrawn.
 const issue = (hash) =>
   inOrder(async () => {
-    const signature = await issuer.signMessage(hash);
+    const signature = await issuer.signMessage(cidFromHash(hash));
     if (!(await registry.isValid(hash))) {
       const transaction = await registry.register(hash);
       await transaction.wait();
     }
     const { registeredAt } = await findRecord(hash);
-    return { signature, registeredAt };
+    const transactionHash = await findTransaction(hash);
+    return { signature, registeredAt, transactionHash };
   });
 
 // Visitors share one chain and may have issued the same sample file, so a
@@ -63,12 +72,19 @@ const withdraw = (hash, isStillUsed) =>
     await transaction.wait();
   });
 
-const signedByIssuer = (hash, signature) => {
+const recoverSigner = (hash, signature) => {
   try {
-    return getAddress(verifyMessage(hash, signature)) === issuer.address;
+    return verifyMessage(cidFromHash(hash), signature);
   } catch {
-    return false;
+    return null;
   }
 };
 
-module.exports = { start, issue, withdraw, findRecord, signedByIssuer };
+module.exports = {
+  issuerAddress: issuer.address,
+  start,
+  issue,
+  withdraw,
+  findRecord,
+  recoverSigner,
+};

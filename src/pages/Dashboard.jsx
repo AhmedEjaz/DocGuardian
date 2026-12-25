@@ -1,114 +1,79 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { documentUrl, getChecks, getDocuments } from "../api";
+import { documentUrl, getDocuments, getSession } from "../api";
 import { DashboardLayout } from "../components/Layout";
 import QrCode from "../components/QrCode";
 import useLoad from "../components/useLoad";
-import { formatDate } from "../dates";
 import { useSession } from "../session";
 
-const Failed = ({ message }) => <p className="error" role="alert">{message}</p>;
+const roleNames = { admin: "Admin", verifier: "Verifier", student: "Student" };
 
-function UniversityPanel() {
-  const { data: documents, error } = useLoad(getDocuments);
-  if (error) return <Failed message={error} />;
-  if (!documents) return null;
+function PlanPanel() {
+  const { user, setUser } = useSession();
+
+  // The number of verified documents changes on the Verify page.
+  useEffect(() => {
+    getSession().then((session) => setUser(session.user)).catch(() => {});
+  }, []);
 
   return (
     <section className="card">
-      <h2>Issued Documents</h2>
-      <p className="figure">{documents.length}</p>
-      <div className="actions">
-        <Link className="button" to="/upload">Upload a Degree</Link>
-        <Link className="button outline" to="/tables">See All</Link>
-      </div>
-    </section>
-  );
-}
-
-function VerifierPanel() {
-  const { data, error } = useLoad(getChecks);
-  if (error) return <Failed message={error} />;
-  if (!data) return null;
-
-  return (
-    <>
-      <section className="card">
-        <h2>Documents Verified</h2>
-        <p className="figure">{data.documentsVerified}</p>
-        <div className="actions">
-          <Link className="button" to="/verify">Verify a Degree</Link>
-        </div>
-      </section>
-      {data.checks.length > 0 && (
-        <section className="card">
-          <h2>Recent Checks</h2>
-          <div className="table-scroll">
-            <table className="narrow">
-              <thead>
-                <tr><th>Checked</th><th>Type</th><th>Result</th></tr>
-              </thead>
-              <tbody>
-                {data.checks.map((check) => (
-                  <tr key={check.id}>
-                    <td>{formatDate(check.checkedAt / 1000)}</td>
-                    <td>{check.type}</td>
-                    <td>{check.result}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+      <h2>Your Plan</h2>
+      <p>
+        Plan: {user.plan}<br />
+        Documents Verified: {user.documentsVerified}
+      </p>
+      {user.plan === "Free Plan" && (
+        <Link className="button teal wide" to="/payment">Upgrade to Pro Plan</Link>
       )}
-    </>
+    </section>
   );
 }
 
 function StudentPanel() {
+  const { user } = useSession();
   const { data: documents, error } = useLoad(getDocuments);
-  if (error) return <Failed message={error} />;
-  if (!documents) return null;
 
   return (
     <section className="card">
       <h2>Your Documents</h2>
-      {documents.length === 0 && (
+      {error && <p className="error" role="alert">{error}</p>}
+      {documents?.length === 0 && (
         <p>
-          No degrees yet. Sign out, sign in as Example University and upload one
-          for Amina Rahman. It will then show up here.
+          No degrees yet. Sign in as the admin and upload one for {user.name}.
+          It will then show up here.
         </p>
       )}
-      <div className="grid three">
-        {documents.map((document) => (
-          <article key={document.id} className="student-document">
-            <h3>{document.fileName}</h3>
-            <QrCode document={document} />
-            <a href={documentUrl(document.id)}>Download File</a>
-          </article>
-        ))}
-      </div>
+      {documents?.map((document) => (
+        <article key={document.id} className="student-document">
+          <h3>File:</h3>
+          <p>{document.fileName}</p>
+          <a className="button" href={documentUrl(document.id)}>Download File</a>
+          <h3>QR Code:</h3>
+          <QrCode document={document} studentName={user.name} />
+        </article>
+      ))}
     </section>
   );
 }
 
-const roles = {
-  university: ["University", UniversityPanel],
-  verifier: ["Verifier", VerifierPanel],
-  student: ["Student", StudentPanel],
-};
-
 export default function Dashboard() {
   const { user } = useSession();
-  const [roleName, Panel] = roles[user.role];
 
   return (
     <DashboardLayout title="Dashboard">
       <section className="card welcome">
         <p>Welcome back,</p>
         <h1>{user.name}</h1>
-        <p>Role: {roleName}</p>
+        <p>
+          Glad to see you again!<br />
+          Email: {user.email}<br />
+          {user.phone && <>Phone Number: {user.phone}<br /></>}
+          Role: {roleNames[user.role]}
+        </p>
       </section>
-      <Panel />
+      {user.role === "verifier" && <PlanPanel />}
+      {user.role === "student" && <StudentPanel />}
     </DashboardLayout>
   );
 }

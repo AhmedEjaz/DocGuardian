@@ -9,12 +9,15 @@ const request = async (path, options) => {
 
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body.error || "Something went wrong. Please try again.");
+    throw Object.assign(
+      new Error(body.error || "Something went wrong. Please try again."),
+      { status: response.status }
+    );
   }
   return body;
 };
 
-const postJson = (path, data) =>
+const postJson = (path, data = {}) =>
   request(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -24,6 +27,9 @@ const postJson = (path, data) =>
 export const getSession = () => request("/session");
 export const signIn = (role) => postJson("/session", { role });
 export const signOut = () => request("/session", { method: "DELETE" });
+
+export const getVerifiers = () => request("/verifiers");
+export const getStudents = () => request("/students");
 
 export const getDocuments = () => request("/documents");
 export const documentUrl = (id) => `/api/documents/${id}/file`;
@@ -35,12 +41,10 @@ export const issueDocument = (studentId, file) => {
     body: file,
   });
 };
-
 export const deleteDocument = (id) =>
   request(`/documents/${id}`, { method: "DELETE" });
 
-export const getVerifiers = () => request("/verifiers");
-export const getChecks = () => request("/checks");
-
 export const verify = (hash, signature) =>
   postJson("/verify", { hash, signature });
+
+export const upgradePlan = () => postJson("/upgrade");

@@ -1,30 +1,22 @@
 const { randomBytes, randomUUID } = require("crypto");
 
-// Each visitor gets a private workspace, so nobody sees another visitor's
-// uploads. Workspaces live in memory and are removed after an hour unused.
+// Each visitor gets a private workspace with its own plan and uploads, so nobody
+// sees another visitor's files. Workspaces live in memory and are
+// removed after an hour unused.
 const MAX_AGE_MS = 60 * 60 * 1000;
 const MAX_WORKSPACES = 300;
-const MAX_UPLOADS = 5;
-const MAX_RECENT_CHECKS = 5;
 const MAX_STORED_BYTES = 60 * 1024 * 1024;
+const MAX_UPLOADS = 5;
 
-const students = [
-  { id: "amina", name: "Amina Rahman", email: "amina@example.com", degree: "BSc Software Engineering" },
-  { id: "daniel", name: "Daniel Costa", email: "daniel@example.com", degree: "BSc Data Science" },
-  { id: "sofia", name: "Sofia Petrov", email: "sofia@example.com", degree: "MSc Information Systems" },
+const demoUsers = [
+  { id: "admin", role: "admin", name: "Admin User", email: "admin@docguardian.example", phone: "+351 210 000 001", isDemo: true },
+  { id: "verifier", role: "verifier", name: "Bright Hiring", email: "verifier@docguardian.example", phone: "+351 210 000 002", isDemo: true, plan: "Free Plan", documentsVerified: 0 },
+  { id: "lumen", role: "verifier", name: "Lumen Logistics", email: "people@lumen.example", phone: "+351 210 000 003", plan: "Pro Plan", documentsVerified: 14 },
+  { id: "harbour", role: "verifier", name: "Harbour Bank", email: "checks@harbour.example", phone: "+351 210 000 004", plan: "Free Plan", documentsVerified: 1 },
+  { id: "amina", role: "student", name: "Amina Rahman", email: "student@docguardian.example", phone: "+351 210 000 005", isDemo: true },
+  { id: "daniel", role: "student", name: "Daniel Costa", email: "daniel@student.example", phone: "+351 210 000 006" },
+  { id: "sofia", role: "student", name: "Sofia Petrov", email: "sofia@student.example", phone: "+351 210 000 007" },
 ];
-
-// The first verifier is the demo account, so its count is the visitor's own.
-const otherVerifiers = [
-  { name: "Lumen Logistics", email: "people@lumen.example", documentsVerified: 14 },
-  { name: "Harbour Bank", email: "checks@harbour.example", documentsVerified: 9 },
-];
-
-const users = {
-  university: { role: "university", name: "Example University" },
-  student: { role: "student", name: "Amina Rahman", studentId: "amina" },
-  verifier: { role: "verifier", name: "Bright Hiring", email: "team@bright.example" },
-};
 
 const workspaces = new Map();
 let samples = [];
@@ -33,11 +25,10 @@ const setSamples = (documents) => {
   samples = documents;
 };
 
-const uploadedBytes = (workspace) =>
-  workspace.uploads.reduce((sum, document) => sum + document.file.length, 0);
-
 const storedBytes = () =>
-  [...workspaces.values()].reduce((sum, w) => sum + uploadedBytes(w), 0);
+  [...workspaces.values()]
+    .flatMap((workspace) => workspace.uploads)
+    .reduce((sum, document) => sum + document.file.length, 0);
 
 // A Map keeps insertion order and find() moves used workspaces to the end,
 // so the first one is always the least recently used.
@@ -67,25 +58,32 @@ const create = () => {
   const id = randomBytes(24).toString("hex");
   const workspace = {
     user: null,
+    users: demoUsers.map((user) => ({ ...user })),
     uploads: [],
-    checks: [],
-    documentsVerified: 0,
     lastUsed: Date.now(),
   };
   workspaces.set(id, workspace);
   return { id, workspace };
 };
 
-const documentsFor = (workspace) => {
-  const documents = [
+// Users
+
+const usersWithRole = (workspace, role) =>
+  workspace.users.filter((user) => user.role === role);
+
+const findDemoUser = (workspace, role) =>
+  workspace.users.find((user) => user.isDemo && user.role === role);
+
+// Documents
+
+const documentsOf = (workspace, studentId) =>
+  [
     ...workspace.uploads.map((document) => ({ ...document, canDelete: true })),
     ...samples,
-  ];
-  const { role, studentId } = workspace.user;
-  return role === "university"
-    ? documents
-    : documents.filter((document) => document.studentId === studentId);
-};
+  ].filter((document) => document.studentId === studentId);
+
+const findDocument = (workspace, id) =>
+  [...workspace.uploads, ...samples].find((document) => document.id === id);
 
 const isFull = (workspace) => workspace.uploads.length >= MAX_UPLOADS;
 
@@ -108,35 +106,17 @@ const isHashInUse = (hash) =>
     (document) => document.hash === hash
   );
 
-const addCheck = (workspace, check) => {
-  workspace.documentsVerified += 1;
-  workspace.checks = [
-    { id: workspace.documentsVerified, checkedAt: Date.now(), ...check },
-    ...workspace.checks,
-  ].slice(0, MAX_RECENT_CHECKS);
-};
-
-const verifiersFor = (workspace) => [
-  {
-    name: users.verifier.name,
-    email: users.verifier.email,
-    documentsVerified: workspace.documentsVerified,
-  },
-  ...otherVerifiers,
-];
-
 module.exports = {
   MAX_UPLOADS,
-  students,
-  users,
   setSamples,
   find,
   create,
-  documentsFor,
+  usersWithRole,
+  findDemoUser,
+  documentsOf,
+  findDocument,
   isFull,
   addUpload,
   removeUpload,
   isHashInUse,
-  addCheck,
-  verifiersFor,
 };

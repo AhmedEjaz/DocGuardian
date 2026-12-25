@@ -1,50 +1,71 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { SiteHeader } from "../components/Layout";
+import { AuthLayout } from "../components/Layout";
 import { useSession } from "../session";
+import { useToast } from "../toasts";
 
-const accounts = [
-  ["university", "Example University", "Upload a degree and issue its QR code"],
-  ["verifier", "Bright Hiring, employer", "Check degrees and see your recent checks"],
-  ["student", "Amina Rahman, student", "See your degrees and QR codes"],
-];
+const roles = ["admin", "verifier", "student"];
+const demoEmail = (role) => `${role}@docguardian.example`;
+const DEMO_PASSWORD = "demo1234";
 
 export default function SignIn() {
-  const { signIn } = useSession();
+  const { signIn, walletAddress } = useSession();
+  const showToast = useToast();
   const navigate = useNavigate();
-  const [error, setError] = useState(null);
+  const [email, setEmail] = useState(demoEmail("admin"));
+  const [password, setPassword] = useState(DEMO_PASSWORD);
 
-  const handleSignIn = async (role) => {
+  const enter = async (role) => {
     try {
       await signIn(role);
+      showToast({
+        type: "success",
+        title: "Demo Wallet Connected",
+        details: [["Connected to account", walletAddress]],
+      });
       navigate("/dashboard");
     } catch (e) {
-      setError(e.message);
+      showToast({ type: "error", title: "Sign In Failed", text: e.message });
+    }
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    // Checked here so that nothing typed into the form leaves the browser.
+    const role = roles.find((r) => demoEmail(r) === email.trim().toLowerCase());
+    if (role && password === DEMO_PASSWORD) {
+      enter(role);
+    } else {
+      showToast({ type: "error", title: "Sign In Failed", text: "Only the demo accounts work here. Choose one above the form." });
     }
   };
 
   return (
-    <div className="sign-in">
-      <SiteHeader />
-      <div className="sign-in-art">
-        <p>
-          <span>DocGuardian:</span> Document Verification System
-        </p>
+    <AuthLayout title="Nice to see you!" text="Enter your email and password to sign in">
+      <div className="demo-accounts">
+        <strong>Choose a demo account:</strong>
+        <div className="actions">
+          {roles.map((role) => (
+            <button key={role} className="button outline" onClick={() => enter(role)}>
+              {role[0].toUpperCase() + role.slice(1)}
+            </button>
+          ))}
+        </div>
       </div>
-      <main>
-        <h1>Try the demo</h1>
-        <p>Choose an account. You don't need a password or a wallet.</p>
-        {accounts.map(([role, name, description]) => (
-          <button className="account" key={role} onClick={() => handleSignIn(role)}>
-            <strong>{name}</strong>
-            <span>{description}</span>
-          </button>
-        ))}
-        <p>
-          Checking someone's degree? <Link to="/verify">Verify it without an account</Link>
-        </p>
-        {error && <p className="error" role="alert">{error}</p>}
-      </main>
-    </div>
+      <form onSubmit={handleSubmit}>
+        <label>
+          Email
+          <input type="email" required autoComplete="off" placeholder="Your email address"
+            value={email} onChange={(event) => setEmail(event.target.value)} />
+        </label>
+        <label>
+          Password
+          <input type="password" required autoComplete="off" placeholder="Your password"
+            value={password} onChange={(event) => setPassword(event.target.value)} />
+        </label>
+        <button className="button">SIGN IN</button>
+      </form>
+      <p>Don't have an account? <Link to="/sign-up">Sign Up</Link></p>
+    </AuthLayout>
   );
 }

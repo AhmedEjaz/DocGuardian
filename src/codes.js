@@ -1,4 +1,5 @@
 import jsQR from "jsqr";
+import QRCode from "qrcode";
 
 // Hashes a file in the browser, so checking a document never uploads it.
 export const hashFile = async (file) => {
@@ -9,10 +10,20 @@ export const hashFile = async (file) => {
 
 // The QR code holds a link to the verify page with the hash and signature.
 // Any phone camera can open it.
-export const qrLink = ({ hash, signature }) =>
+const qrLink = ({ hash, signature }) =>
   `${window.location.origin}/verify?${new URLSearchParams({ hash, signature })}`;
 
-export const readQrLink = (text) => {
+export const qrImage = (document) =>
+  QRCode.toDataURL(qrLink(document), { width: 480, margin: 3 });
+
+export const downloadQrCode = async (document, studentName) => {
+  const link = window.document.createElement("a");
+  link.href = await qrImage(document);
+  link.download = `qr_code_${studentName.toLowerCase().replaceAll(" ", "_")}.png`;
+  link.click();
+};
+
+const readQrLink = (text) => {
   try {
     const { searchParams } = new URL(text);
     const hash = searchParams.get("hash");
